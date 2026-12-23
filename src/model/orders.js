@@ -168,39 +168,9 @@ export function pedestal(w = 1.2, h = 1.7, d = 0.6) {
 }
 
 /** 拱门里的大理石雕像（披衣立像，高约 2.6 m，含底座）；variant 改变姿势 */
-export function statue(variant = 0) {
-  const r = mulberry(variant * 31 + 5);
-  const g = [];
-  g.push(boxB(0.95, 0.32, 0.8, 0, 0, 0));
-  g.push(boxB(0.85, 0.06, 0.7, 0, 0.32, 0));
-  // 长袍：带褶皱的车削体
-  const folds = [];
-  const n = 10;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    folds.push([0.34 - t * 0.1 + Math.sin(t * 3) * 0.02, 0.38 + t * 1.25]);
-  }
-  const robe = lathe(folds, 18);
-  const p = robe.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), y = p.getY(i);
-    const a = Math.atan2(x, z);
-    const k = 1 + 0.07 * Math.sin(a * 9 + y * 2) * (1.6 - y) ;
-    p.setXYZ(i, x * k, y, z * k);
-  }
-  robe.computeVertexNormals();
-  g.push(robe);
-  // 上身 + 披肩
-  g.push(xform(lathe([[0.24, 0], [0.27, 0.15], [0.26, 0.4], [0.2, 0.5], [0.08, 0.56]], 14), { y: 1.62 }));
-  g.push(xform(norm(new THREE.SphereGeometry(0.13, 12, 10)), { y: 2.33 }));
-  g.push(cyl(0.05, 0.06, 0.12, 8, 0, 2.18, 0));
-  // 手臂
-  const up = r() > 0.5;
-  g.push(xform(cyl(0.055, 0.06, 0.62, 8), { rz: up ? -2.4 : -0.25, x: 0.27, y: 2.08 }));
-  g.push(xform(cyl(0.055, 0.06, 0.55, 8), { rz: 0.35, rx: -0.5, x: -0.28, y: 2.05 }));
-  if (r() > 0.4) g.push(xform(cyl(0.025, 0.025, 1.9, 6), { x: up ? 0.75 : 0.38, y: 0.4, z: 0.1 }));
-  return [{ mat: 'marble', geo: merge(g) }];
-}
+let STATUES = null;
+export function setStatues(list) { STATUES = list; }
+export function statue(variant = 0) { return [{ mat: 'marble', geo: STATUES[variant % STATUES.length] }]; }
 
 /** 顶层青铜圆盾 */
 export function clipeus() {

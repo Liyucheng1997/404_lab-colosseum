@@ -5,6 +5,7 @@ import { BAYS } from '../config.js';
 import { BAY_W, bayArc, thetaAt, bend, placeMatrix, ringP } from '../core/ellipse.js';
 import { sweepX, extrude, archPanelShape, box, boxB, merge, norm, xform, ellipseRingFlat } from '../core/geom.js';
 import * as O from './orders.js';
+import { decorGeo } from './decor.js';
 
 const W = BAY_W, HW = W / 2;
 
@@ -148,6 +149,7 @@ export function buildFacade(b) {
     const dw = axis ? 4.2 : 2.6;
     add('tuff', extrude(archPanelShape(W, 11.0, dw, axis ? 4.6 : 3.0, 0), 1.6, -14.6, 10));
     add('tuff', extrude(archPanelShape(W, 11.8, 2.6, 3.0, 11.0), 1.6, -14.6, 10));
+    add('tuff', boxB(W, 11.9, 0.4, 0, 22.8, -14.0));
     if (!axis) add('dark', boxB(3.0, 4.6, 0.3, 0, 0, -14.75));
     add('dark', boxB(3.0, 4.6, 0.3, 0, 11.0, -14.75));
     // 墩柱间横墙（放射墙）在回廊内的截面：只做门洞上方的拱券连接（视觉上的横向拱）
@@ -165,7 +167,7 @@ export function buildFacade(b) {
       add('travertine', xform(extrude(tri, 4.6, -0.2, 2), { y: 10.5 }));
       add('trav_smooth', sweepX([[4.4, 10.5], [4.55, 10.6], [4.55, 10.75], [4.4, 10.8]], -3.9, 3.9, 2));
       // 门廊上方的四马战车雕像底座（青铜像简化）
-      add('gilded', merge([boxB(1.6, 0.5, 1.2, 0, 12.9, 2.2), boxB(0.4, 1.6, 0.4, 0, 13.4, 2.2)]));
+      b.place('porch-eagle', () => [{ mat: 'gilded', geo: decorGeo.eagle }], placeMatrix(-2.4, thetaAt(arc), 12.75, 1.5));
     }
   }
   // ---- 各层楼面 ----

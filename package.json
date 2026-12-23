@@ -1,14 +1,16 @@
 {
   "name": "colosseum-3d",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "罗马斗兽场三维复原 - Three.js procedural 1:1 reconstruction of the Flavian Amphitheatre (AD 80)",
+  "description": "角斗士 · 罗马斗兽场 - gladiator game in a 1:1 procedural reconstruction of the Flavian Amphitheatre (AD 80)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "shot": "node scripts/shot.mjs"
+    "shot": "node scripts/shot.mjs",
+    "bake": "node scripts/bake/bake.mjs",
+    "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

@@ -142,6 +142,7 @@ export function createAudio() {
   function creak() { if (!ctx || !enabled) return; const t = now(); const o = ctx.createOscillator(), g = ctx.createGain(), bp = ctx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(55, t); o.frequency.linearRampToValueAtTime(48, t + 2.5); bp.type = 'bandpass'; bp.frequency.value = 300; bp.Q.value = 6; env(g, t, 0.2, 0.08, 2.5); o.connect(bp); bp.connect(g); g.connect(out()); o.start(t); o.stop(t + 3); }
 
   return {
+    ext: (f) => (ctx && enabled ? f({ ctx, out: out(), noise, env, now: now() }) : null),
     start, cheer, gasp, fanfare, setOrgan, clash, thud, roar, trumpet, splash, setWater, creak,
     get started() { return started; },
     setCrowd(level) { crowdLevel = level; },

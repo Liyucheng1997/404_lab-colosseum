@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ARENA, OUTER } from '../config.js';
 import { boxB, box, cyl, merge, norm, xform, boxUV } from '../core/geom.js';
 import { mat } from '../core/materials.js';
+import { buildSand } from './sand.js';
 import { ringP, semiA, semiB } from '../core/ellipse.js';
 
 export const HYPO_DEPTH = 6.2;
@@ -42,7 +43,7 @@ function rectPath(cx, cz, w, d, rot = 0) {
   return p;
 }
 
-export function buildArena(scene, b) {
+export function buildArena(scene, renderer) {
   const group = new THREE.Group();
   group.name = 'arena';
   scene.add(group);
@@ -50,16 +51,6 @@ export function buildArena(scene, b) {
   // ---------- 地板：南半 / 北半 ----------
   const halves = {};
   for (const [key, th0, th1] of [['south', 0, Math.PI], ['north', Math.PI, Math.PI * 2]]) {
-    const sh = new THREE.Shape(ellipseShapePoints(A + 0.05, B + 0.05, th0, th1));
-    for (const l of LIFTS) if ((key === 'south') === l.z > 0) sh.holes.push(rectPath(l.x, l.z, TRAP, TRAP, l.rot));
-    if (key === 'north') sh.holes.push(rectPath(0, -CENTER_LIFT.d / 2 - 0.02, CENTER_LIFT.w, CENTER_LIFT.d));
-    const top = new THREE.ShapeGeometry(sh, 24).rotateX(-Math.PI / 2);
-    boxUV(norm(top));
-    const geo = norm(top);
-    const m = new THREE.Mesh(boxUV(geo), mat('sand'));
-    m.receiveShadow = true;
-    m.name = 'floor:' + key;
-    group.add(m);
     // 地板厚度与下方梁格（揭开时可见）
     const under = [];
     under.push(box(2 * A, 0.3, 0.3, 0, -0.18, key === 'south' ? 0.15 : -0.15));
@@ -71,10 +62,12 @@ export function buildArena(scene, b) {
     const um = new THREE.Mesh(boxUV(merge(under)), mat('wood_dark'));
     um.castShadow = true;
     group.add(um);
-    halves[key] = [m, um];
+    halves[key] = [um];
   }
-  // 中央升降台盖板（北半边一块，开合时整体下降）
-  const centerTrap = new THREE.Mesh(boxUV(box(CENTER_LIFT.w, 0.2, CENTER_LIFT.d, 0, -0.1, -CENTER_LIFT.d / 2 - 0.02)), mat('sand'));
+  const sand = buildSand(renderer);
+  group.add(sand.mesh);
+  // 中央升降台盖板（木质，平时盖沙）
+  const centerTrap = new THREE.Mesh(boxUV(box(CENTER_LIFT.w, 0.2, CENTER_LIFT.d, 0, -0.12, -CENTER_LIFT.d / 2 - 0.02)), mat('wood'));
   centerTrap.receiveShadow = true;
   group.add(centerTrap);
 
@@ -89,7 +82,7 @@ export function buildArena(scene, b) {
     const hinge = new THREE.Group();
     hinge.position.set(0, 0, -TRAP / 2);
     pivot.add(hinge);
-    const flap = new THREE.Mesh(boxUV(box(TRAP - 0.04, 0.12, TRAP - 0.04, 0, -0.06, TRAP / 2)), mat('sand'));
+    const flap = new THREE.Mesh(boxUV(box(TRAP - 0.04, 0.12, TRAP - 0.04, 0, -0.07, TRAP / 2)), mat('wood'));
     flap.receiveShadow = true; flap.castShadow = true;
     hinge.add(flap);
     const plat = new THREE.Group();
@@ -208,7 +201,7 @@ export function buildArena(scene, b) {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const g = c.getContext('2d');
     g.clearRect(0, 0, 64, 64);
-    g.strokeStyle = '#fff'; g.lineWidth = 3;
+    g.strokeStyle = '#fff'; g.lineWidth = 4;
     g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   })();
@@ -222,7 +215,7 @@ export function buildArena(scene, b) {
     const p0 = ringP(53.15, a0), p1 = ringP(53.15, a1);
     const l = Math.hypot(p1.x - p0.x, p1.z - p0.z);
     const q = [[p0, 4.2, arc], [p1, 4.2, arc + l], [p1, 6.6, arc + l], [p0, 4.2, arc], [p1, 6.6, arc + l], [p0, 6.6, arc]];
-    for (const [p, y, u] of q) { netPos.push(p.x, y, p.z); netUV.push(u / 0.35, y / 0.35); }
+    for (const [p, y, u] of q) { netPos.push(p.x, y, p.z); netUV.push(u / 0.24, y / 0.24); }
     arc += l;
   }
   const ng = new THREE.BufferGeometry();
@@ -254,7 +247,9 @@ export function buildArena(scene, b) {
   function setHypogeum(open) {
     hypOpen = open;
     for (const m of halves.north) m.visible = !open;
-    for (const l of lifts) if (l.z < 0) l.flap.visible = !open;
+    sand.setHypo(open); hyp.visible = open;
+    for (const l of lifts) { l.pivot.visible = open || l.active; l.capstan.visible = open; if (l.z < 0) l.flap.visible = !open; }
+    shafts.visible = open || lifts.some((l) => l.active);
     centerTrap.visible = !open;
     for (const t of torches) t.intensity = open ? 60 : 0;
   }
@@ -266,12 +261,14 @@ export function buildArena(scene, b) {
   /** 升降机动画：t ∈ [0,1]，0 = 地下，1 = 地面；门在 0.6 之后打开 */
   function setLift(i, t) {
     const l = lifts[i];
+    if (!l.active) { l.active = true; const n = lifts.filter((q) => q.active).length - 1; l.slot = [0, 1, 2, 3, 4, 5].find((q) => !lifts.some((o) => o !== l && o.active && o.slot === q)) ?? n % 6; sand.setTrap(l.slot, l.x, l.z, l.rot, TRAP / 2); }
+    l.pivot.visible = shafts.visible = true;
     l.plat.position.y = -HYPO_DEPTH + 0.3 + (HYPO_DEPTH - 0.2) * Math.min(1, t);
     l.hinge.rotation.x = -Math.min(1, Math.max(0, (t - 0.0) / 0.35)) * 1.9;
     l.capstan.rotation.y = t * 12;
     l.cage.visible = t < 0.999 || l.keepCage;
   }
-  function closeLift(i) { const l = lifts[i]; l.plat.position.y = -HYPO_DEPTH + 0.3; l.hinge.rotation.x = 0; l.cage.visible = true; }
+  function closeLift(i) { const l = lifts[i]; l.plat.position.y = -HYPO_DEPTH + 0.3; l.hinge.rotation.x = 0; l.cage.visible = true; if (l.active) { l.active = false; sand.setTrap(l.slot, 0, 0, 0, 0); } l.pivot.visible = hypOpen; shafts.visible = hypOpen || lifts.some((q) => q.active); }
   function setCenterLift(t) {
     centerTrap.position.y = -HYPO_DEPTH * (1 - t);
     centerTrap.visible = !hypOpen || t > 0.99;
@@ -280,5 +277,5 @@ export function buildArena(scene, b) {
     if (water.visible) { const m = water.material; m.normalMap.offset.set(t * 0.01, t * 0.007); }
     for (const tc of torches) if (tc.intensity) tc.intensity = 55 + Math.sin(t * 13 + tc.position.x) * 6;
   }
-  return { group, lifts, setHypogeum, setWater, setLift, closeLift, setCenterLift, centerTrap, water, update, get hypOpen() { return hypOpen; } };
+  return { group, lifts, sand, tunnels: [tm, tv, tf], shafts, setHypogeum, setWater, setLift, closeLift, setCenterLift, centerTrap, water, update, get hypOpen() { return hypOpen; } };
 }

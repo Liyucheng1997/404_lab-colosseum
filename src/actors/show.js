@@ -5,6 +5,9 @@ import { createHuman, animate, cmat } from './human.js';
 import { createAnimal } from './animals.js';
 import { ARENA } from '../config.js';
 import { HYPO_DEPTH } from '../model/arena.js';
+import { mat } from '../core/materials.js';
+import { boxUV, norm } from '../core/geom.js';
+import { buildShip, SHIP } from '../game/vehicles.js';
 
 class Cancel extends Error {}
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -150,43 +153,23 @@ function netMesh() {
 }
 function scenery() {
   // 中央升降台上的布景：假山、树丛（猛兽从中跃出）
-  const g = new THREE.Group();
-  const rock = cmat(0x8a7a62, { rough: 1 }), leaf = cmat(0x4a6a32), trunk = cmat(0x5a4030);
-  for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(0.6, 1.3), 0), rock); r.position.set(rnd(-4, 4), 0.3, rnd(-1.2, 1.2)); r.scale.y = 0.7; r.castShadow = true; g.add(r); }
-  for (const x of [-3, 0.5, 3.2]) {
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 2.6, 6).translate(0, 1.3, 0), trunk); t.position.set(x, 0, rnd(-0.8, 0.8)); g.add(t);
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 1), leaf); c.position.set(x, 3.0, t.position.z); c.scale.y = 0.85; c.castShadow = true; g.add(c);
-  }
+  const g = new THREE.Group(), lump = (r, d, sy, k) => { const q = new THREE.IcosahedronGeometry(r, d), p = q.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = 1 + k * Math.sin(x * 5.1 / r + r * 9) * Math.sin(z * 4.7 / r) + k * 0.6 * Math.sin(y * 9 / r + x * 3); p.setXYZ(i, x * m, y * m * sy, z * m); } q.computeVertexNormals(); return q; }, add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, mat(m)); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); };
+  for (let i = 0; i < 7; i++) add(boxUV(norm(lump(rnd(0.6, 1.3), 3, 0.72, 0.16))), 'tuff', rnd(-4, 4), 0.25, rnd(-1.2, 1.2));
+  for (const x of [-3, 0.5, 3.2]) { const z = rnd(-0.8, 0.8); add(new THREE.CylinderGeometry(0.08, 0.17, 2.8, 9).translate(0, 1.4, 0), 'trunk', x, 0, z); for (let i = 0; i < 7; i++) { const a = i * 2.4, d = i ? 0.75 : 0; add(lump(rnd(0.55, 0.8), 2, 0.8, 0.13), 'foliage', x + Math.cos(a) * d, 2.9 + rnd(-0.25, 0.45), z + Math.sin(a) * d); } }
   return g;
 }
 function ship(color, seed) {
-  const g = new THREE.Group();
-  const hullM = cmat(0x5a3a22), deckM = cmat(0x8a6a44), sailM = cmat(color, { side: THREE.DoubleSide });
-  const sh = new THREE.Shape();
-  sh.moveTo(-6, 0.9); sh.quadraticCurveTo(-6.6, 2.4, -5.6, 3.0); sh.lineTo(-5.2, 1.6); sh.lineTo(5.2, 1.6); sh.lineTo(6.2, 1.2); sh.lineTo(7.2, 0.25); sh.lineTo(5.6, 0.2); sh.quadraticCurveTo(0, -0.5, -6, 0.9);
-  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.2, bevelSegments: 2 }).translate(0, 0, -1.2), hullM);
-  hull.rotation.y = -Math.PI / 2; hull.castShadow = true; g.add(hull);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 10.5), deckM); deck.position.y = 1.62; g.add(deck);
-  const eye = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12), cmat(0xf0e8d8)); eye.position.set(1.42, 1.1, 5.2); eye.rotation.y = Math.PI / 2; g.add(eye);
-  const eye2 = eye.clone(); eye2.position.x = -1.42; eye2.rotation.y = -Math.PI / 2; g.add(eye2);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 6).translate(0, 4.6, 0.5), deckM); g.add(mast);
-  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 5).rotateZ(Math.PI / 2).translate(0, 7.2, 0.5), deckM); g.add(yard);
-  const sail = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.4, 4, 2).translate(0, 5.9, 0.6), sailM); g.add(sail);
-  for (let i = 0; i < 7; i++) for (const sx of [-1, 1]) { const s = new THREE.Mesh(new THREE.CircleGeometry(0.32, 10), cmat(i % 2 ? color : 0xd8c8a0, { side: THREE.DoubleSide })); s.position.set(sx * 1.43, 1.9, -3.6 + i * 1.2); s.rotation.y = sx * Math.PI / 2; g.add(s); }
-  const oars = [];
-  for (let i = 0; i < 9; i++) for (const sx of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(sx * 1.35, 1.2, -4 + i * 1.0); g.add(piv);
-    const o = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 0.08).translate(sx * 1.6, 0, 0), deckM); piv.add(o); oars.push({ piv, sx, i });
-  }
+  // 与游戏内同一套战船模型，缩小到节目用的尺度，船头朝 +Z
+  const g = new THREE.Group(), S = buildShip(color), k = 0.5; S.G.scale.setScalar(k); S.G.rotation.y = -Math.PI / 2; S.G.position.y = 0.35; g.add(S.G);
   const crew = [];
   for (let i = 0; i < 5; i++) {
     const h = createHuman({ kind: i % 2 ? 'provocator' : 'hoplomachus', seed: seed * 10 + i, shieldColor: color });
-    h.root.position.set(rnd(-0.6, 0.6), 1.65, -3.5 + i * 1.6);
+    h.root.position.set(rnd(-0.5, 0.5), 0.35 + SHIP.deck * k, -3.4 + i * 1.6); h.root.scale.setScalar(0.72);
     h.root.rotation.y = rnd(-1.5, 1.5);
     animate(h, i % 2 ? 'guard' : 'block', 1, 50);
     g.add(h.root); crew.push(h);
   }
-  g.userData = { oars, crew };
+  g.userData = { row: S.row, crew };
   return g;
 }
 
@@ -677,7 +660,7 @@ export function createShow({ scene, world, audio = null, onEvent = () => {} }) {
           [s.x, s.z] = clampArena(s.x, s.z, 4);
           s.g.position.set(s.x, 1.6 - 1.4 + Math.sin(simT * 1.3 + s.x) * 0.05, s.z);
           s.g.rotation.set(Math.sin(simT * 0.9 + s.z) * 0.02, s.h, Math.sin(simT * 1.1 + s.x) * 0.03);
-          for (const o of s.g.userData.oars) { o.piv.rotation.y = o.sx * Math.sin(simT * 3 + o.i * 0.1) * 0.35; o.piv.rotation.z = o.sx * (0.25 + Math.cos(simT * 3 + o.i * 0.1) * 0.12); }
+          s.g.userData.row(simT * 1.4, Math.min(1, Math.abs(s.v) / 2));
           if (Math.random() < 0.05) spray.emit(4, s.x + Math.sin(s.h) * 6, 1.6, s.z + Math.cos(s.h) * 6, () => [rnd(-1, 1), rnd(1, 2.5), rnd(-1, 1), 1.2]);
           // 撞击
           if (tgt && Math.hypot(tgt.x - (s.x + Math.sin(s.h) * 6.5), tgt.z - (s.z + Math.cos(s.h) * 6.5)) < 2.2 && (s.cool || 0) < simT) {
@@ -721,13 +704,14 @@ export function createShow({ scene, world, audio = null, onEvent = () => {} }) {
     async play(key, opt = {}) {
       api.stop();
       const id = ++runId;
-      running = key;
-      arena.setWater(0);
+      running = key; const gates = (o) => { world.decor?.setGate(-1, o); world.decor?.setGate(1, o); };
+      arena.setWater(0); gates(key !== 'naumachia');
       try { await SCRIPTS[key](opt); }
       catch (e) { if (!(e instanceof Cancel)) console.error(e); }
-      if (id === runId) { running = null; clearAll(); setBand(false); A.setOrgan(false); onEvent({ type: 'end', key }); }
+      if (id === runId) { gates(false); running = null; clearAll(); setBand(false); A.setOrgan(false); onEvent({ type: 'end', key }); }
     },
     stop() {
+      world.decor?.setGate(-1, false); world.decor?.setGate(1, false);
       runId++;
       running = null;
       waiters.forEach((r) => r()); waiters = [];

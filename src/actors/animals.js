@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { cmat } from './human.js';
 import { furTexture } from '../core/textures.js';
+import { Beast, BEASTS } from '../figure/beast.js';
 
 const SPECIES = {
   lion: { len: 1.9, h: 1.0, girth: 0.36, color: 0xc49a5a, dark: 0x9a7040, mane: 0x6a4424, tail: 0.9, head: 0.24, neck: 0.3, ear: 'round', jaw: true },
@@ -24,6 +25,11 @@ function seg(r0, r1, L, mat, s = 8) { return m(new THREE.CylinderGeometry(r1, r0
 
 export function createAnimal(species = 'lion', seed = 1) {
   const S = SPECIES[species];
+  const sculpt = { lioness: 'tiger', horse_w: 'horse' }[species] || species;
+  if (BEASTS[sculpt]) { // 雕刻版猛兽：保留旧接口（speed / rear / roar / body）
+    const b = new Beast(sculpt === 'tiger' && species === 'lioness' ? 'leopard' : sculpt, { coat: species === 'horse_w' ? 0xffffff : undefined, scale: species === 'lioness' ? 1.2 : 1 }), up = b.update.bind(b), body = new THREE.Group(), v = new THREE.Vector3(); body.position.set(0, 1.12 - b.rest.spine[1], -0.02); b.J.spine.add(body);
+    b.root.name = 'animal:' + species; Object.assign(b, { body, S, species, speed: 0, rear: 0, roar: 0 }); b.update = (dt) => { b.ext = b; up(dt, v.set(0, 0, b.speed).applyQuaternion(b.root.quaternion)); }; return b;
+  }
   if (S.biped) return createOstrich(S);
   const root = new THREE.Group();
   root.name = 'animal:' + species;
